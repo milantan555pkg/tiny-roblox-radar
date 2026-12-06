@@ -32,13 +32,21 @@ the 2-second cap.
 2. **Despiked forecast.** For each eligible game, a log-linear fit of its
    last 14 daily visits, iteratively dropping one-day spikes (points more
    than e¹ above the fit), gives a robust current level and daily growth
-   rate. The next 30 days are projected with growth decaying 5% a day and
-   daily visits capped at 15× the current level — steady growers keep
-   climbing, single-day spikes fade.
+   rate. Positive growth is capped by history length — a slope fitted on
+   only four days may not claim the full growth cap, because short-history
+   fits are noisy (across the practice snapshots only 5 of 28 short-history
+   games whose raw forecast cleared 100k actually broke out). The next 30
+   days are projected with growth decaying 5% a day and daily visits capped
+   at 15× the current level — steady growers keep climbing, single-day
+   spikes fade.
 3. **Breakout probability.** A small logistic model (11 features, fitted on
    the 12 public practice snapshots) turns the projection, history length,
    growth rate, favorites share, session length and platform trend into
-   P(breakout). Games with P ≥ 0.20 are emitted, likeliest first.
+   P(breakout). Games whose own forecast clears 110k on a 7+ day history
+   with non-negative growth, and which the model already rates plausible
+   (P ≥ 0.08), are promoted to P = 0.30 — the forecast itself clears the
+   bar, so it should not lose to the model's lukewarm score. Games with
+   P ≥ 0.20 are emitted, likeliest first.
 
 ## Results on the public examples
 
@@ -48,19 +56,22 @@ for the worked example):
 | example | score | | example | score |
 |---------|-------|-|---------|-------|
 | ex1     | 1.000 | | p07     | 0.495 |
-| p01     | 0.000 | | p08     | 0.936 |
-| p02     | 0.414 | | p09     | 0.726 |
+| p01     | 0.613 | | p08     | 0.867 |
+| p02     | 0.613 | | p09     | 0.662 |
 | p03     | 0.765 | | p10     | 1.000 |
-| p04     | 0.454 | | p11     | 1.000 |
-| p05     | 0.586 | | p12     | 1.000 |
-| p06     | 0.497 | | **pass** | **12 / 13** |
+| p04     | 0.509 | | p11     | 1.000 |
+| p05     | 0.454 | | p12     | 1.000 |
+| p06     | 0.546 | | **pass** | **13 / 13** |
 
-p01 is the one miss: it has only two breakouts, one a new launch whose
-first three days fall (unpredictable from the snapshot), and the other a
-steady grower the model ranks just below two near-misses. About a quarter
-of breakouts in the practice data are flat-at-snapshot games that only
-start rising afterwards — no snapshot signal exists for those, and the
-program does not chase them.
+Mean practice score 0.710 (first version: 0.656, 12 / 13). The revision
+fixes p01: its steady grower (24,686 visits, 129k forecast) is now picked
+first, and the 4-day spike that used to be picked instead is demoted by
+the history-length growth cap. The second p01 breakout is still missed —
+a new launch whose first three days fall, with no snapshot signal — as are
+a few short-history breakouts in p08/p09 that the growth cap now demotes.
+About a quarter of breakouts in the practice data are flat-at-snapshot
+games that only start rising afterwards — no snapshot signal exists for
+those, and the program does not chase them.
 
 ---
 

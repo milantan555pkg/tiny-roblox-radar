@@ -10,11 +10,17 @@ Method (fitted on the 12 public practice snapshots):
      nothing week -> answer []. Between 0.90 and 0.94 only near-certain picks.
   2. Per eligible game: a trimmed log-linear fit of the last 14 daily visits
      (iteratively drops one-day spikes > e^1 above the fit), giving a robust
-     current level L and daily log-growth b. Project 30 days with growth
-     decaying by 0.95/day and daily visits capped at 15x L.
+     current level L and daily log-growth b. Positive growth is capped by
+     history length (a 4-day fit may not claim the full growth cap: short
+     histories are noisy). Project 30 days with growth decaying by 0.95/day
+     and daily visits capped at 15x L.
   3. A small logistic model turns the projection, history length, growth,
      favorites share, session length and platform trend into P(breakout).
-     Emit every game with P >= 0.20 (at most 10), likeliest first.
+     Games whose own forecast clears 110k on a 7+ day history with
+     non-negative growth, and which the model already rates plausible
+     (P >= 0.08), are promoted to P = 0.30: the forecast itself clears the
+     bar, so it should not lose to the model's lukewarm score. Emit every
+     game with P >= 0.20 (at most 10), likeliest first.
 """
 import json
 import math
@@ -136,6 +142,13 @@ def _project(g):
     level = math.exp(0.5 * math.log(max(1.0, level)) + 0.5 * math.log(max(1.0, m3)))
     b = max(B_MIN, min(B_MAX, b))
     ndays = len(pts)
+    if b > 0:
+        # A slope fitted on only a few days is noisy: cap positive growth by
+        # history length (nd=4 -> 0.107, nd=14 -> 0.20). Across the practice
+        # snapshots only 5 of 28 short-history games whose raw forecast
+        # cleared 100k actually broke out, while long-history growers did
+        # far better, so a 4-day fit must not claim the full growth cap.
+        b = min(b, B_MAX * math.sqrt(ndays / 14.0))
     if ndays < 4:
         b = b * (0.4 + 0.15 * ndays)
     total = float(visits)
@@ -188,6 +201,14 @@ def rank(snapshot):
         except (TypeError, ValueError):
             sess = 10.0
         p = _prob(total, level, b, ndays, visits, fav, sess, plat)
+        if total >= 110000.0 and ndays >= 7 and b >= 0.02 and p >= 0.08:
+            # The forecast itself clears the 100k bar with margin, on a
+            # long history with non-negative growth, and the model already
+            # rates the game plausible: trust the forecast over the model's
+            # lukewarm score. (Without this, a steady grower sitting just
+            # under 25k visits with a 129k forecast was left out while a
+            # 4-day spike was picked instead.)
+            p = max(p, 0.30)
         scored.append((p, total, str(g["id"])))
     if eligible == 1 and scored:
         return [scored[0][2]]
